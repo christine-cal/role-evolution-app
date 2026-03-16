@@ -1,0 +1,112 @@
+import React, { useState } from 'react'
+import { SKILL_AREAS, DEPTH_LEVELS, DEPTH_LEVEL_DESCS, DEPTH_COLORS } from '../utils/constants.js'
+import { suggestDepthProfile } from '../utils/api.js'
+import { Card, SectionDivider, AiBadge, Btn } from './UI.jsx'
+
+function DepthCard({ area, profile, onChange }) {
+  const current = profile[area.id] || { level: null, priority: null }
+
+  function setLevel(level) {
+    onChange(area.id, { ...current, level: current.level === level ? null : level })
+  }
+
+  function setPriority(priority) {
+    onChange(area.id, { ...current, priority: current.priority === priority ? null : priority })
+  }
+
+  const colors = current.level ? DEPTH_COLORS[current.level] : null
+
+  return (
+    <div style={{ border: '0.5px solid var(--color-border)', borderRadius: 'var(--radius-lg)', padding: '1rem 1.25rem', marginBottom: '10px', borderLeft: colors ? `3px solid ${colors.border}` : '0.5px solid var(--color-border)' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '10px', gap: '12px' }}>
+        <div style={{ flex: 1 }}>
+          <div style={{ fontSize: '14px', fontWeight: 500, color: 'var(--color-text-primary)', marginBottom: '2px' }}>{area.label}</div>
+          <div style={{ fontSize: '12px', color: 'var(--color-text-tertiary)', lineHeight: 1.4 }}>{area.desc}</div>
+        </div>
+        <div style={{ display: 'flex', gap: '5px', flexShrink: 0 }}>
+          {['required', 'nice-to-have'].map(p => (
+            <button key={p} onClick={() => setPriority(p)} style={{
+              border: '0.5px solid var(--color-border)', borderRadius: '20px', padding: '4px 11px', fontSize: '12px', cursor: 'pointer', fontFamily: 'var(--font-sans)',
+              background: current.priority === p ? (p === 'required' ? 'var(--color-green-bg)' : 'var(--color-amber-bg)') : 'transparent',
+              color: current.priority === p ? (p === 'required' ? 'var(--color-green-text)' : 'var(--color-amber-text)') : 'var(--color-text-secondary)',
+              borderColor: current.priority === p ? (p === 'required' ? 'var(--color-green-border)' : 'var(--color-amber-border)') : 'var(--color-border)',
+            }}>{p === 'required' ? 'Required' : 'Nice to have'}</button>
+          ))}
+        </div>
+      </div>
+      <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+        {DEPTH_LEVELS.map(level => {
+          const sel = current.level === level
+          const c = DEPTH_COLORS[level]
+          return (
+            <button key={level} onClick={() => setLevel(level)} title={DEPTH_LEVEL_DESCS[level]} style={{
+              border: sel ? `1.5px solid ${c.border}` : '0.5px solid var(--color-border)', borderRadius: 'var(--radius-sm)',
+              padding: '5px 12px', fontSize: '12px', cursor: 'pointer', fontFamily: 'var(--font-sans)',
+              background: sel ? c.bg : 'transparent',
+              color: sel ? c.text : 'var(--color-text-secondary)',
+              fontWeight: sel ? 500 : 400,
+            }}>{level}</button>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
+export default function AiDepthProfiler({ role, team, profile, onChange }) {
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState(null)
+
+  async function handleSuggest() {
+    setLoading(true); setError(null)
+    try {
+      const result = await suggestDepthProfile({
+        roleTitle: role.title, horizon: team.horizon, aiContext: team.aiContext,
+        futureTasks: role.data?.futureTasks || [], skillAreas: SKILL_AREAS,
+      })
+      SKILL_AREAS.forEach(area => { if (result[area.id]) onChange(area.id, result[area.id]) })
+    } catch (e) { setError('Could not generate suggestions. Set levels manually below.') }
+    setLoading(false)
+  }
+
+  function handleChange(areaId, val) {
+    onChange(areaId, val)
+  }
+
+  return (
+    <Card>
+      <SectionDivider>AI technical depth profile</SectionDivider>
+      <p style={{ fontSize: '13px', color: 'var(--color-text-secondary)', marginBottom: '1rem', lineHeight: 1.5 }}>
+        For each AI skill area, set the depth level this role will need and whether it's required or nice-to-have. Hover a level name to see its definition.
+      </p>
+
+      {/* Legend */}
+      <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap', marginBottom: '1rem' }}>
+        {DEPTH_LEVELS.filter(l => l !== 'Not needed').map(l => {
+          const c = DEPTH_COLORS[l]
+          return (
+            <div key={l} style={{ display: 'flex', alignItems: 'center', gap: '5px', fontSize: '11px', color: 'var(--color-text-secondary)' }}>
+              <div style={{ width: 8, height: 8, borderRadius: '50%', background: c.border }} />
+              {l}
+            </div>
+          )
+        })}
+        <div style={{ display: 'flex', alignItems: 'center', gap: '5px', fontSize: '11px', color: 'var(--color-text-secondary)' }}>
+          <div style={{ width: 8, height: 8, borderRadius: '50%', background: 'var(--color-red-border)' }} />Not needed
+        </div>
+      </div>
+
+      <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '1rem' }}>
+        <AiBadge />
+        <Btn onClick={handleSuggest} disabled={loading} style={{ padding: '6px 14px', fontSize: '13px' }}>
+          {loading ? 'Thinking…' : 'Suggest depth profile ↗'}
+        </Btn>
+        {error && <span style={{ fontSize: '12px', color: 'var(--color-red-text)' }}>{error}</span>}
+      </div>
+
+      {SKILL_AREAS.map(area => (
+        <DepthCard key={area.id} area={area} profile={profile} onChange={handleChange} />
+      ))}
+    </Card>
+  )
+}
